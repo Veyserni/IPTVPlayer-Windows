@@ -35,6 +35,19 @@ public sealed class AccountStore
         }
     }
 
+    public void Clear()
+    {
+        try
+        {
+            if (File.Exists(_filePath))
+                File.Delete(_filePath);
+        }
+        catch
+        {
+            // Hesap dosyası silinemezse uygulama çalışmaya devam eder.
+        }
+    }
+
     public void SaveSuccessful(SavedAccount account)
     {
         List<SavedAccount> accounts = Load();
