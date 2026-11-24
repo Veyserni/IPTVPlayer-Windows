@@ -47,7 +47,7 @@ public partial class MainWindow : Window
         _httpClient.DefaultRequestHeaders.UserAgent.ParseAdd("VLC/3.0 LibVLC/3.0 IPTVPlayerWindows/1.0");
 
         ChannelList.ItemsSource = _visibleChannels;
-        SavedAccountsList.ItemsSource = _accountStore.Load();
+        RefreshSavedAccounts();
 
         Loaded += MainWindow_Loaded;
         Closed += MainWindow_Closed;
@@ -91,6 +91,29 @@ public partial class MainWindow : Window
             await LoginAsync(account.Server, account.Username, account.Password);
     }
 
+    private void RefreshSavedAccounts()
+    {
+        List<SavedAccount> accounts = _accountStore.Load();
+        SavedAccountsList.ItemsSource = accounts;
+        SavedAccountsPanel.Visibility = accounts.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void ClearSavedAccounts_Click(object sender, RoutedEventArgs e)
+    {
+        MessageBoxResult answer = MessageBox.Show(
+            "Bu Windows kullanıcısına kaydedilmiş tüm IPTV hesapları silinsin mi?",
+            "Kayıtlı hesapları sil",
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Warning);
+
+        if (answer != MessageBoxResult.Yes)
+            return;
+
+        _accountStore.Clear();
+        RefreshSavedAccounts();
+        SetLoginStatus("Kayıtlı hesaplar bu bilgisayardan silindi. Kendi hesap bilgilerinizle giriş yapabilirsiniz.");
+    }
+
     private async Task LoginAsync(string server, string username, string password)
     {
         server = server.Trim().TrimEnd('/');
@@ -132,7 +155,7 @@ public partial class MainWindow : Window
             _allChannels.Clear();
             _allChannels.AddRange(parsed);
             _accountStore.SaveSuccessful(new SavedAccount { Server = server, Username = username, Password = password });
-            SavedAccountsList.ItemsSource = _accountStore.Load();
+            RefreshSavedAccounts();
 
             ServerBox.Clear();
             UsernameBox.Clear();
