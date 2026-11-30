@@ -17,7 +17,12 @@ public sealed class PlayerWindow : Window
     private readonly VideoView _videoView;
     private readonly Border _controls;
     private readonly Slider _volume;
+    private readonly Button _muteButton;
     private WindowStyle _previousStyle = WindowStyle.SingleBorderWindow;
+    private Point _lastCursorPosition;
+    private DateTime _lastCursorMoveUtc = DateTime.MinValue;
+    private bool _hasCursorPosition;
+    private int _lastNonZeroVolume = 80;
     private WindowState _previousState = WindowState.Normal;
     private readonly DispatcherTimer _hoverTimer = new() { Interval = TimeSpan.FromMilliseconds(120) };
 
@@ -58,7 +63,8 @@ public sealed class PlayerWindow : Window
         var separator1 = MakeSeparator();
         panel.Children.Add(separator1);
 
-        panel.Children.Add(MakeButton("🔊", "Sesi kapat / aç", (_, _) => ToggleMute(), 48));
+        _muteButton = MakeButton("🔊", "Sesi kapat / aç", (_, _) => ToggleMute(), 48);
+        panel.Children.Add(_muteButton);
 
         _volume = new Slider
         {
@@ -69,10 +75,14 @@ public sealed class PlayerWindow : Window
             Margin = new Thickness(8, 0, 8, 0),
             VerticalAlignment = VerticalAlignment.Center
         };
-        _volume.ValueChanged += (_, e) => _mediaPlayer.Volume = (int)e.NewValue;
+        _volume.ValueChanged += (_, e) =>
+        {
+            _mediaPlayer.Volume = (int)e.NewValue;
+            if (e.NewValue > 0)
+                _lastNonZeroVolume = (int)e.NewValue;
+            UpdateMuteButton();
+        };
         panel.Children.Add(_volume);
-
-        panel.Children.Add(MakeButton("🔇", "Sesi kapat / aç", (_, _) => ToggleMute(), 48));
 
         var separator2 = MakeSeparator();
         panel.Children.Add(separator2);
@@ -121,6 +131,7 @@ public sealed class PlayerWindow : Window
         if (!IsVisible || !GetCursorPos(out NativePoint p))
         {
             _controls.Visibility = Visibility.Collapsed;
+            _hasCursorPosition = false;
             return;
         }
 
@@ -129,11 +140,34 @@ public sealed class PlayerWindow : Window
             Point local = PointFromScreen(new Point(p.X, p.Y));
             bool inside = local.X >= 0 && local.Y >= 0 &&
                           local.X <= ActualWidth && local.Y <= ActualHeight;
-            _controls.Visibility = inside ? Visibility.Visible : Visibility.Collapsed;
+
+            if (!inside)
+            {
+                _controls.Visibility = Visibility.Collapsed;
+                _hasCursorPosition = false;
+                return;
+            }
+
+            bool cursorMoved = !_hasCursorPosition ||
+                Math.Abs(local.X - _lastCursorPosition.X) > 1 ||
+                Math.Abs(local.Y - _lastCursorPosition.Y) > 1;
+
+            if (cursorMoved)
+            {
+                _lastCursorPosition = local;
+                _lastCursorMoveUtc = DateTime.UtcNow;
+                _hasCursorPosition = true;
+                _controls.Visibility = Visibility.Visible;
+            }
+            else if (DateTime.UtcNow - _lastCursorMoveUtc >= TimeSpan.FromSeconds(2))
+            {
+                _controls.Visibility = Visibility.Collapsed;
+            }
         }
         catch
         {
             _controls.Visibility = Visibility.Collapsed;
+            _hasCursorPosition = false;
         }
     }
 
@@ -176,7 +210,26 @@ public sealed class PlayerWindow : Window
 
     private void ToggleMute()
     {
-        _mediaPlayer.Mute = !_mediaPlayer.Mute;
+        if (_mediaPlayer.Mute || _mediaPlayer.Volume == 0)
+        {
+            if (_mediaPlayer.Volume == 0)
+            {
+                _mediaPlayer.Volume = Math.Max(1, _lastNonZeroVolume);
+                _volume.Value = _mediaPlayer.Volume;
+            }
+            _mediaPlayer.Mute = false;
+        }
+        else
+        {
+            _mediaPlayer.Mute = true;
+        }
+
+        UpdateMuteButton();
+    }
+
+    private void UpdateMuteButton()
+    {
+        _muteButton.Content = (_mediaPlayer.Mute || _mediaPlayer.Volume == 0) ? "🔇" : "🔊";
     }
 
     private void SeekBy(long delta)
@@ -208,6 +261,9 @@ public sealed class PlayerWindow : Window
             WindowStyle = _previousStyle;
             WindowState = _previousState;
         }
+
+        _hasCursorPosition = false;
+        _controls.Visibility = Visibility.Collapsed;
     }
 
     private void PlayerWindow_KeyDown(object sender, KeyEventArgs e)
