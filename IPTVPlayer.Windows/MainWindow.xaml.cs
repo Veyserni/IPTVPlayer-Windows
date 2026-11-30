@@ -32,6 +32,10 @@ public partial class MainWindow : Window
     private bool _videoFullscreen;
     private WindowState _previousWindowState = WindowState.Normal;
     private WindowStyle _previousWindowStyle = WindowStyle.SingleBorderWindow;
+    private Point _lastPlayerCursorPosition;
+    private DateTime _lastPlayerCursorMoveUtc = DateTime.MinValue;
+    private bool _hasPlayerCursorPosition;
+    private int _lastNonZeroVolume = 80;
 
     [StructLayout(LayoutKind.Sequential)]
     private struct NativePoint { public int X; public int Y; }
@@ -62,6 +66,7 @@ public partial class MainWindow : Window
             _libVlc = new LibVLC("--network-caching=1500");
             _mediaPlayer = new MediaPlayer(_libVlc) { Volume = 80 };
             VideoView.MediaPlayer = _mediaPlayer;
+            UpdateMuteButton();
             _hoverTimer.Start();
         }
         catch (Exception ex)
@@ -296,13 +301,41 @@ public partial class MainWindow : Window
     private void VolumeSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
     {
         if (_mediaPlayer is not null)
+        {
             _mediaPlayer.Volume = (int)e.NewValue;
+            if (e.NewValue > 0)
+                _lastNonZeroVolume = (int)e.NewValue;
+            UpdateMuteButton();
+        }
     }
 
     private void Mute_Click(object sender, RoutedEventArgs e)
     {
+        if (_mediaPlayer is null)
+            return;
+
+        if (_mediaPlayer.Mute || _mediaPlayer.Volume == 0)
+        {
+            if (_mediaPlayer.Volume == 0)
+            {
+                int restoreVolume = Math.Max(1, _lastNonZeroVolume);
+                VolumeSlider.Value = restoreVolume;
+                _mediaPlayer.Volume = restoreVolume;
+            }
+            _mediaPlayer.Mute = false;
+        }
+        else
+        {
+            _mediaPlayer.Mute = true;
+        }
+
+        UpdateMuteButton();
+    }
+
+    private void UpdateMuteButton()
+    {
         if (_mediaPlayer is not null)
-            _mediaPlayer.Mute = !_mediaPlayer.Mute;
+            MuteButton.Content = (_mediaPlayer.Mute || _mediaPlayer.Volume == 0) ? "🔇" : "🔊";
     }
 
     private void Popout_Click(object sender, RoutedEventArgs e)
@@ -322,6 +355,7 @@ public partial class MainWindow : Window
         if (MainView.Visibility != Visibility.Visible || !PlayerHost.IsVisible || !GetCursorPos(out NativePoint p))
         {
             PlayerControls.Visibility = Visibility.Collapsed;
+            _hasPlayerCursorPosition = false;
             return;
         }
 
@@ -330,11 +364,34 @@ public partial class MainWindow : Window
             Point local = PlayerHost.PointFromScreen(new Point(p.X, p.Y));
             bool inside = local.X >= 0 && local.Y >= 0 &&
                           local.X <= PlayerHost.ActualWidth && local.Y <= PlayerHost.ActualHeight;
-            PlayerControls.Visibility = inside ? Visibility.Visible : Visibility.Collapsed;
+
+            if (!inside)
+            {
+                PlayerControls.Visibility = Visibility.Collapsed;
+                _hasPlayerCursorPosition = false;
+                return;
+            }
+
+            bool cursorMoved = !_hasPlayerCursorPosition ||
+                Math.Abs(local.X - _lastPlayerCursorPosition.X) > 1 ||
+                Math.Abs(local.Y - _lastPlayerCursorPosition.Y) > 1;
+
+            if (cursorMoved)
+            {
+                _lastPlayerCursorPosition = local;
+                _lastPlayerCursorMoveUtc = DateTime.UtcNow;
+                _hasPlayerCursorPosition = true;
+                PlayerControls.Visibility = Visibility.Visible;
+            }
+            else if (DateTime.UtcNow - _lastPlayerCursorMoveUtc >= TimeSpan.FromSeconds(2))
+            {
+                PlayerControls.Visibility = Visibility.Collapsed;
+            }
         }
         catch
         {
             PlayerControls.Visibility = Visibility.Collapsed;
+            _hasPlayerCursorPosition = false;
         }
     }
 
@@ -385,6 +442,8 @@ public partial class MainWindow : Window
             WindowStyle = WindowStyle.None;
             WindowState = WindowState.Maximized;
             _videoFullscreen = true;
+            _hasPlayerCursorPosition = false;
+            PlayerControls.Visibility = Visibility.Collapsed;
         }
         else
         {
@@ -402,6 +461,8 @@ public partial class MainWindow : Window
             MainView.Margin = new Thickness(16);
             PlayerHost.Margin = new Thickness(12, 0, 0, 0);
             _videoFullscreen = false;
+            _hasPlayerCursorPosition = false;
+            PlayerControls.Visibility = Visibility.Collapsed;
         }
     }
 
