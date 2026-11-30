@@ -181,10 +181,9 @@
 
                                             <Separator Width="1" Height="30" Margin="8,0" Background="#555A76"/>
 
-                                            <Button Content="🔊" ToolTip="Ses" Click="Mute_Click" Width="48" HorizontalContentAlignment="Center"/>
+                                            <Button x:Name="MuteButton" Content="🔊" ToolTip="Sesi kapat / aç" Click="Mute_Click" Width="48" HorizontalContentAlignment="Center"/>
                                             <Slider x:Name="VolumeSlider" Width="150" Minimum="0" Maximum="100" Value="80"
                                                     VerticalAlignment="Center" ValueChanged="VolumeSlider_ValueChanged" Margin="6,0,6,0"/>
-                                            <Button Content="🔇" ToolTip="Sesi kapat/aç" Click="Mute_Click" Width="48" HorizontalContentAlignment="Center"/>
 
                                             <Separator Width="1" Height="30" Margin="8,0" Background="#555A76"/>
 
